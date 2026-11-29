@@ -32,3 +32,5 @@ DATABASES = {}
 MQTT_BROKER = os.environ.get("MQTT_BROKER", "broker.hivemq.com")
 MQTT_PORT = int(os.environ.get("MQTT_PORT", "1883"))
 MQTT_TOPIC = os.environ.get("MQTT_TOPIC", "vilniustech-iot/chatroom")
+# Task 2: "/weather <city>" results are published here as JSON.
+MQTT_WEATHER_TOPIC = os.environ.get("MQTT_WEATHER_TOPIC", "vilniustech-iot/weather")

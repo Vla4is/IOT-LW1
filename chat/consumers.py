@@ -1,10 +1,14 @@
 import asyncio
+import json
+import threading
 import uuid
 from datetime import datetime
 
 import paho.mqtt.client as mqtt
 from channels.generic.websocket import AsyncWebsocketConsumer
 from django.conf import settings
+
+from .weather import WEATHER_CMD, get_weather, save_json
 
 # Every open chat socket in this process. A plain set replaces a channel layer
 # because the dev server runs everything in a single process.
@@ -42,6 +46,33 @@ def on_message(client, userdata, msg):
     text = msg.payload.decode("utf-8", errors="replace")
     print(f"[{datetime.now():%H:%M:%S}] {msg.topic}: {text}", flush=True)
     asyncio.run_coroutine_threadsafe(broadcast(text), event_loop)
+
+    command = WEATHER_CMD.match(text)
+    if command:
+        # The API call takes ~1 s; a separate thread keeps paho's network thread
+        # (and so the whole chat) responsive meanwhile.
+        threading.Thread(target=handle_weather, args=(command.group(1),)).start()
+
+
+def handle_weather(city):
+    """Answer "/weather <city>": JSON to the weather topic, a readable line to the chat."""
+    if not city:
+        reply = "weather-bot: usage: /weather <city>"
+    else:
+        try:
+            data = get_weather(city)
+        except Exception as error:  # unknown city, network down, unexpected response
+            print(f"Weather lookup failed: {error}", flush=True)
+            reply = f"weather-bot: could not get weather for {city}"
+        else:
+            payload = json.dumps(data, ensure_ascii=False)
+            print(f"Weather JSON: {payload}", flush=True)
+            save_json(data)
+            mqtt_client.publish(settings.MQTT_WEATHER_TOPIC, payload)
+            reply = (f"weather-bot: {data['city']}, {data['country']}: "
+                     f"{data['temperature']}°C, wind {data['wind_speed']} km/h")
+    # The reply comes back through the broker like any message, so every client sees it.
+    mqtt_client.publish(settings.MQTT_TOPIC, reply)
 
 
 def start_mqtt():
