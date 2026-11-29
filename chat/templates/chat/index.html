@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IoT Chat Room</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #f4f5f7; margin: 0; }
+    main { max-width: 640px; margin: 2rem auto; padding: 0 1rem; }
+    h1 { font-size: 1.4rem; }
+    #messages {
+      list-style: none; margin: 0 0 1rem; padding: 0.75rem;
+      height: 360px; overflow-y: auto;
+      background: #fff; border: 1px solid #d0d4da; border-radius: 6px;
+    }
+    #messages li { padding: 0.25rem 0; }
+    form { display: flex; gap: 0.5rem; }
+    input, button { font: inherit; padding: 0.5rem; border: 1px solid #d0d4da; border-radius: 6px; }
+    #name { width: 8rem; }
+    #text { flex: 1; }
+    button { background: #2563eb; color: #fff; border-color: #2563eb; cursor: pointer; }
+    button:disabled { opacity: 0.5; cursor: default; }
+    #status { font-size: 0.9rem; color: #b91c1c; }
+    #status.online { color: #15803d; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>IoT Chat Room</h1>
+    <p id="status">Disconnected</p>
+    <ul id="messages"></ul>
+    <form id="chat-form">
+      <input id="name" placeholder="Your name" required>
+      <input id="text" placeholder="Message" autocomplete="off" required>
+      <button id="send" type="submit" disabled>Send</button>
+    </form>
+  </main>
+  <script>
+    const status = document.getElementById("status");
+    const messages = document.getElementById("messages");
+    const nameInput = document.getElementById("name");
+    const textInput = document.getElementById("text");
+    const sendButton = document.getElementById("send");
+
+    // location.host keeps the page working on any host/port it is served from.
+    const scheme = location.protocol === "https:" ? "wss" : "ws";
+    const socket = new WebSocket(`${scheme}://${location.host}/ws/chat/`);
+
+    function setStatus(online) {
+      status.textContent = online ? "Connected" : "Disconnected";
+      status.className = online ? "online" : "";
+      sendButton.disabled = !online;
+    }
+
+    socket.onopen = () => setStatus(true);
+    socket.onclose = () => setStatus(false);
+
+    socket.onmessage = (event) => {
+      const item = document.createElement("li");
+      // textContent, not innerHTML, so chat text can never inject HTML or scripts.
+      item.textContent = event.data;
+      messages.appendChild(item);
+      messages.scrollTop = messages.scrollHeight;
+    };
+
+    // A form "submit" fires for both the Send button and Enter in an input.
+    document.getElementById("chat-form").addEventListener("submit", (event) => {
+      event.preventDefault();  // stay on the page instead of reloading
+      const name = nameInput.value.trim();
+      const text = textInput.value.trim();
+      if (!name || !text || socket.readyState !== WebSocket.OPEN) return;
+      socket.send(`${name}: ${text}`);
+      textInput.value = "";
+      textInput.focus();
+    });
+  </script>
+</body>
+</html>
